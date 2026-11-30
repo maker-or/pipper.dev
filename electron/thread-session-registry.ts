@@ -24,6 +24,12 @@ export interface ThreadSessionRuntime {
    * clamped to non-streaming in `handleSessionUpdate`.
    */
   promptInFlight: boolean;
+  /**
+   * Agent reply text streamed during the current turn. Only collected for
+   * agents whose quota hits arrive as reply text (Antigravity) rather than as
+   * a thrown error, so a turn that ends normally can still be classified.
+   */
+  turnReplyText?: string;
   activeTurnId: string | null;
   monitorUpdateCount: number;
   /** Full tool bodies parked off the lean session slice. Lazily created. */

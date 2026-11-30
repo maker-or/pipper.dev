@@ -85,4 +85,19 @@ describe("workspace-view-store draft", () => {
     expect(draft?.agentId).toBe("claude");
     expect(draft?.modelId).toBe("sonnet");
   });
+
+  test("showUsage and closeUsage manage global Usage tab mode", () => {
+    useWorkspaceViewStore.getState().showUsage();
+    expect(useWorkspaceViewStore.getState().mode).toBe("usage");
+    expect(useWorkspaceViewStore.getState().usageOpen).toBe(true);
+
+    useWorkspaceViewStore.getState().showAgent();
+    expect(useWorkspaceViewStore.getState().mode).toBe("agent");
+    expect(useWorkspaceViewStore.getState().usageOpen).toBe(true);
+
+    useWorkspaceViewStore.getState().showUsage();
+    useWorkspaceViewStore.getState().closeUsage();
+    expect(useWorkspaceViewStore.getState().usageOpen).toBe(false);
+    expect(useWorkspaceViewStore.getState().mode).toBe("agent");
+  });
 });

@@ -41,3 +41,10 @@ export {
   WRAP_UP_TOOL_NAME,
   parseNextStep,
 } from "./next-step.ts";
+export type {
+  AccountUsageLimits,
+  UsageLimitsSnapshot,
+  UsageUnavailableReason,
+  UsageWindow,
+  UsageWindowKind,
+} from "./usage-limits.ts";

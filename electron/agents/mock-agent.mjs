@@ -191,6 +191,14 @@ async function handlePrompt(id, params) {
     }
   }
   const userText = textFromPrompt(params.prompt);
+  if (userText.includes("[mock:quota-error]")) {
+    respondError(
+      id,
+      -32000,
+      "RESOURCE_EXHAUSTED: You have reached your quota for this period. Resets in 2h 14m.",
+    );
+    return;
+  }
   const msgId = randomUUID();
   const thoughtId = msgId;
 

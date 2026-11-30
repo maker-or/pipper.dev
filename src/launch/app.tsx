@@ -5,11 +5,11 @@ import { toast } from "@/components/ui/toast";
 import { UnauthenticatedStage } from "./unauthenticated-stage";
 import { AuthenticatedStage } from "./authenticated-stage";
 import { trackOnboarding } from "./onboarding-analytics";
-import { useLauncherUpdateStore } from "@/store/launcher-update-store";
-import { LauncherUpdateDialog, LauncherUpdateNotice } from "@/components/launcher-update";
+import { useAppUpdateStore } from "@/store/app-update-store";
+import { AppUpdateNotice } from "@/components/app-update-notice";
 
 export function LaunchApp() {
-  const initializeLauncherUpdates = useLauncherUpdateStore((state) => state.initialize);
+  const initializeAppUpdates = useAppUpdateStore((state) => state.initialize);
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isOpening, setIsOpening] = useState(false);
@@ -66,11 +66,11 @@ export function LaunchApp() {
 
   useEffect(() => {
     let cleanup: (() => void) | undefined;
-    void initializeLauncherUpdates().then((dispose) => {
+    void initializeAppUpdates().then((dispose) => {
       cleanup = dispose;
     });
     return () => cleanup?.();
-  }, [initializeLauncherUpdates]);
+  }, [initializeAppUpdates]);
 
   useEffect(() => {
     const cleanupAuth = window.omni.launch.onAuthComplete
@@ -141,8 +141,7 @@ export function LaunchApp() {
           <CircleNotch className="animate-spin text-primary" size={32} />
           <span className="text-sm font-medium tracking-tight">Checking authorization…</span>
         </div>
-        <LauncherUpdateNotice />
-        <LauncherUpdateDialog />
+        <AppUpdateNotice />
       </>
     );
   }
@@ -154,8 +153,7 @@ export function LaunchApp() {
           isLaunchingAuth={isLaunchingAuth}
           onAuthRedirect={handleAuthRedirect}
         />
-        <LauncherUpdateNotice />
-        <LauncherUpdateDialog />
+        <AppUpdateNotice />
       </>
     );
   }
@@ -172,8 +170,7 @@ export function LaunchApp() {
         handleOpen={handleOpen}
         handleProjectCreated={handleProjectCreated}
       />
-      <LauncherUpdateNotice />
-      <LauncherUpdateDialog />
+      <AppUpdateNotice />
     </>
   );
 }

@@ -143,7 +143,7 @@ export const BUILTIN_ACP_AGENTS: AcpAgentDescriptor[] = [
     args: [],
     icon: "antigravity",
     docsUrl: "https://antigravity.google/docs/ide/extensions/zed/",
-    authHint: "Sign in to Google Antigravity to continue.",
+    authHint: "Run `agy` in your terminal and sign in with Google, then retry.",
     installHint: "Pipper downloads Google's official ACP server on first use.",
     installKind: "binary",
     detectCommands: ["agy_acp_server.par", "agy_acp_server.exe"],
@@ -502,12 +502,12 @@ export function nodeRuntimeCommand(
   return { command: runtime.execPath, env: { ...env, ELECTRON_RUN_AS_NODE: "1" } };
 }
 
-/** Resolve spawn command/args for process launch. */
-export function resolveAgentSpawn(agent: AcpAgentDescriptor): {
-  command: string;
-  args: string[];
-  env: Record<string, string>;
-} {
+/**
+ * Build the child process environment for a provider instance: inherits the
+ * parent env, merges `agent.env`, deletes `agent.unsetEnv`, applies harness
+ * flags, and strips bun's `node` shim from PATH.
+ */
+export function buildInstanceSpawnEnv(agent: AcpAgentDescriptor): Record<string, string> {
   const env = { ...process.env, ...agent.env } as Record<string, string>;
   // Drop ambient provider credentials for isolated accounts so the child can't
   // authenticate as the machine's default login instead of the chosen account.
@@ -524,6 +524,16 @@ export function resolveAgentSpawn(agent: AcpAgentDescriptor): {
     .split(sep)
     .filter((dir) => !/[\\/]bun-node-[^\\/]+$/.test(dir))
     .join(sep);
+  return env;
+}
+
+/** Resolve spawn command/args for process launch. */
+export function resolveAgentSpawn(agent: AcpAgentDescriptor): {
+  command: string;
+  args: string[];
+  env: Record<string, string>;
+} {
+  const env = buildInstanceSpawnEnv(agent);
 
   if (agent.id === "pipper-mock" || agent.installKind === "mock") {
     const mockPath = join(registryDir, "mock-agent.mjs");

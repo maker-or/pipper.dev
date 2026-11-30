@@ -106,6 +106,9 @@
   --workspace-fill-ready: #12664e;
   --workspace-fill-merged: #6540a3;
   --workspace-fill-stale: #245a96;
+  --usage-accent-claude: var(--workspace-fill-action);
+  --usage-accent-codex: var(--workspace-fill-ready);
+  --usage-accent-antigravity: var(--workspace-fill-stale);
   --workspace-ink-neutral: #f1f5ff;
   --workspace-ink-action: #fff1db;
   --workspace-ink-ready: #d9ffeb;
@@ -216,6 +219,9 @@
   --workspace-fill-ready: #6ee7b7;
   --workspace-fill-merged: #ddd6fe;
   --workspace-fill-stale: #5ca8ff;
+  --usage-accent-claude: var(--workspace-fill-action);
+  --usage-accent-codex: var(--workspace-fill-ready);
+  --usage-accent-antigravity: var(--workspace-fill-stale);
   --workspace-ink-neutral: #18181b;
   --workspace-ink-action: #4a2c05;
   --workspace-ink-ready: #052e16;

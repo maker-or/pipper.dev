@@ -17,6 +17,8 @@ interface ToastOptions {
   description?: string;
   duration?: number;
   action?: ToastAction;
+  /** Stable id: a toast shown again with the same id replaces the earlier one. */
+  id?: string;
 }
 
 /** Character caps; line clamps below keep even unbroken text to a few lines. */
@@ -71,7 +73,7 @@ function ToastContent({
   );
 }
 
-export function toast({ icon, title, description, duration, action }: ToastOptions) {
+export function toast({ icon, title, description, duration, action, id }: ToastOptions) {
   return sonnerToast.custom(
     (id) => (
       <ToastContent
@@ -82,6 +84,6 @@ export function toast({ icon, title, description, duration, action }: ToastOptio
         onAction={() => sonnerToast.dismiss(id)}
       />
     ),
-    { duration },
+    { duration, ...(id ? { id } : {}) },
   );
 }

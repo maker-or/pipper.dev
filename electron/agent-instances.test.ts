@@ -99,6 +99,13 @@ describe("agent instances", () => {
     expect(created.driverId).toBe("codex-acp");
   });
 
+  test("never offers a profile directory for Antigravity accounts", async () => {
+    // AGY_HOME does not isolate the installed CLI's login, so an extra account
+    // must not be handed a profile that silently reuses the signed-in user.
+    const mod = await load();
+    expect(mod.suggestProfileEnv("antigravity-acp", "antigravity-acp:work")).toEqual([]);
+  });
+
   test("auto-isolates a new account's credential root when env is omitted", async () => {
     const mod = await load();
     mod.ensureDefaultAgentInstances();

@@ -21,6 +21,16 @@ const FOOTER_TILES: Array<{ variant: 0 | 1 | 2 | 3; x: number; y: number; size: 
     { variant: 1, x: 86, y: -2.8, size: 6.4, rotate: 12 },
     { variant: 0, x: 94.5, y: 2.6, size: 3.8, rotate: -10 },
 ];
+// Links in the footer's bottom bar, as plain text: product, community, legal.
+const FOOTER_LINKS: Array<{ label: string; href: string; external?: boolean }> = [
+    { label: "Download", href: "/download" },
+    { label: "Docs", href: "/docs/agents" },
+    { label: "Blog", href: "/blog" },
+    { label: "GitHub", href: "https://github.com/maker-or/pipper.dev", external: true },
+    { label: "Discord", href: "https://discord.gg/S928NjYv", external: true },
+    { label: "Terms", href: "/legal/terms/" },
+    { label: "Privacy", href: "/legal/privacy/" },
+];
 const {
     title = "pipper",
     description = "pipper — self-improving agent interface",
@@ -160,55 +170,68 @@ const isCanvasPage = [
             {
                 !hideFooter && (
                     <footer class="site-footer">
-                        <div class="site-footer-inner">
-                            <a href="/" class="site-footer-brand">
-                                pipper
-                            </a>
-                            <nav class="site-footer-links" aria-label="Footer">
-                                <div class="site-footer-group">
-                                    <h2>Product</h2>
-                                    <a href="/download">Download</a>
-                                    <a href="/docs/agents">Docs</a>
-                                    <a href="/blog">Blog</a>
-                                </div>
-                                <div class="site-footer-group">
-                                    <h2>Community</h2>
-                                    <a
-                                        href="https://github.com/maker-or/pipper.dev"
-                                        target="_blank"
-                                        rel="noopener noreferrer">GitHub</a
-                                    >
-                                    <a
-                                        href="https://discord.gg/S928NjYv"
-                                        target="_blank"
-                                        rel="noopener noreferrer">Discord</a
-                                    >
-                                </div>
-                                <div class="site-footer-group">
-                                    <h2>Legal</h2>
-                                    <a href="/legal/terms/">Terms</a>
-                                    <a href="/legal/privacy/">Privacy</a>
-                                </div>
-                            </nav>
-                            <p class="site-footer-copyright">
-                                © {new Date().getFullYear()} pipper code. All rights reserved.
-                            </p>
+                        <div class="site-footer-hero">
+                            <h2 class="site-footer-headline">
+                                <span class="site-footer-headline-line">Let’s build</span>
+                                <span class="site-footer-headline-line site-footer-headline-line--shift">
+                                    something cool
+                                    <span class="site-footer-peace" aria-hidden="true">✌︎</span>
+                                </span>
+                            </h2>
                         </div>
-                        <div class="site-footer-scatter" aria-hidden="true">
-                            {
-                                FOOTER_TILES.map((tile) => (
-                                    <AgentTile
-                                        variant={tile.variant}
-                                        class="site-footer-tile"
-                                        style={`--x:${tile.x}%;--y:${tile.y}rem;--size:${tile.size}rem;--rotate:${tile.rotate}deg`}
-                                    />
-                                ))
-                            }
+                        <div class="site-footer-stage">
+                            <div class="site-footer-scatter" aria-hidden="true">
+                                {
+                                    FOOTER_TILES.map((tile) => (
+                                        <AgentTile
+                                            variant={tile.variant}
+                                            class="site-footer-tile"
+                                            style={`--x:${tile.x}%;--y:${tile.y}rem;--size:${tile.size}rem;--rotate:${tile.rotate}deg`}
+                                        />
+                                    ))
+                                }
+                            </div>
+                        </div>
+                        <div class="site-footer-bar">
+                            <div class="site-footer-bar-inner">
+                                <p class="site-footer-copyright">
+                                    All rights reserved {new Date().getFullYear()} © pipper code
+                                </p>
+                                <nav class="site-footer-links" aria-label="Footer">
+                                    {
+                                        FOOTER_LINKS.map((link) => (
+                                            <a
+                                                href={link.href}
+                                                {...(link.external
+                                                    ? { target: "_blank", rel: "noopener noreferrer" }
+                                                    : {})}
+                                            >
+                                                {link.label}
+                                            </a>
+                                        ))
+                                    }
+                                </nav>
+                                <a href="#" class="site-footer-top" data-footer-to-top>
+                                    <svg viewBox="0 0 12 12" aria-hidden="true">
+                                        <path d="M6 10.5v-9M2.5 5 6 1.5 9.5 5" />
+                                    </svg>
+                                    To Top
+                                </a>
+                            </div>
                         </div>
                     </footer>
                 )
             }
         </div>
+        <script>
+            // "To Top" works as a plain "#" link without JS; this adds a smooth
+            // scroll that respects reduced motion and keeps "#" out of the URL.
+            document.querySelector("[data-footer-to-top]")?.addEventListener("click", (event) => {
+                event.preventDefault();
+                const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+            });
+        </script>
     </body>
 </html>
 
@@ -263,99 +286,70 @@ const isCanvasPage = [
         outline-offset: 4px;
     }
 
-    /* A full-width band on the page's own background: brand and links in a
-       centred row, then the "@agent" tiles sprinkled along the bottom edge. */
+    /* A full-width band on the page's own background: a large closing line,
+       the "@agent" tiles piled along the bottom edge, then a thin bar with the
+       copyright, the links as plain text, and "To Top". */
     .site-footer {
+        --footer-width: min(calc(100% - 2 * clamp(1.25rem, 6vw, 5rem)), 72rem);
+        --footer-ink: #111111;
+        --footer-muted: #6e6e6e;
+        --footer-line: #e4e2de;
+        --footer-accent: #2162ff;
         position: relative;
         width: 100%;
         margin-top: clamp(3rem, 8vw, 7rem);
         overflow: hidden;
-        border-top: 1px solid #e4e2de;
+        border-top: 1px solid var(--footer-line);
         /* No fill of its own: each page's background runs through it. */
         background: transparent;
-        color: #1f1f1f;
+        color: var(--footer-ink);
         font-family: "Figtree Variable", sans-serif;
         flex-shrink: 0;
     }
 
-    .site-footer-inner {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto;
-        width: min(calc(100% - 2 * clamp(1.25rem, 6vw, 5rem)), 72rem);
-        column-gap: 2.5rem;
+    .site-footer-hero {
+        width: var(--footer-width);
         margin: 0 auto;
-        padding: clamp(2.5rem, 5vw, 4rem) 0 0;
+        padding: clamp(4rem, 11vw, 9rem) 0 clamp(3rem, 8vw, 6.5rem);
     }
 
-    .site-footer-brand {
-        display: inline-flex;
-        align-self: start;
-        align-items: center;
-        gap: 0.55rem;
-        color: currentColor;
-        font-size: 1.45rem;
-        font-weight: 620;
-        letter-spacing: -0.055em;
-        text-decoration: none;
-    }
-
-    .site-footer-brand svg {
-        width: 1.6rem;
-        height: 1.6rem;
-        fill: #ffa946;
-    }
-
-    .site-footer-links {
-        display: flex;
-        grid-column: 2;
-        gap: clamp(2rem, 5vw, 4.5rem);
-    }
-
-    .site-footer-group {
+    .site-footer-headline {
         display: flex;
         flex-direction: column;
-        gap: 0.6rem;
-        min-width: 7rem;
+        margin: 0;
+        font-size: clamp(2.75rem, 8.6vw, 7.25rem);
+        font-weight: 460;
+        line-height: 1.02;
+        letter-spacing: -0.05em;
     }
 
-    .site-footer-group h2 {
-        margin: 0 0 0.3rem;
-        font-size: 0.95rem;
-        font-weight: 600;
-        letter-spacing: -0.02em;
+    .site-footer-headline-line--shift {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.22em;
+        margin-left: clamp(2.5rem, 21vw, 16rem);
     }
 
-    .site-footer-group a {
-        color: #5f5f5f;
-        font-size: 0.9rem;
-        letter-spacing: -0.01em;
-        text-decoration: none;
-        transition: color 160ms ease;
+    .site-footer-peace {
+        font-size: 0.82em;
+        line-height: 1;
+        /* Text presentation keeps the hand monochrome, in the headline's ink. */
+        font-variant-emoji: text;
+        font-family: "Apple Symbols", "Segoe UI Symbol", "Noto Sans Symbols 2", sans-serif;
+        transform: rotate(-6deg);
     }
 
-    .site-footer-group a:hover,
-    .site-footer-group a:focus-visible {
-        color: #2162ff;
-    }
-
-    .site-footer-group a:focus-visible,
-    .site-footer-brand:focus-visible {
-        outline: 2px solid #2162ff;
-        outline-offset: 3px;
-        border-radius: 2px;
-    }
-
-    .site-footer-copyright {
-        grid-column: 2;
-        margin: 2.5rem 0 0;
-        color: #6e6e6e;
-        font-size: 0.8rem;
+    .site-footer-stage {
+        position: relative;
+        height: clamp(9rem, 15vw, 12rem);
+        /* Tiles that sink below the stage are cut off at the bar's line. */
+        overflow: hidden;
     }
 
     .site-footer-scatter {
         --tile-scale: 1;
-        position: relative;
-        height: clamp(8rem, 14vw, 11rem);
+        position: absolute;
+        inset: 0;
     }
 
     .site-footer-tile {
@@ -367,26 +361,102 @@ const isCanvasPage = [
         transform: rotate(var(--rotate));
     }
 
+    .site-footer-bar {
+        position: relative;
+        border-top: 1px solid var(--footer-line);
+    }
+
+    .site-footer-bar-inner {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+        align-items: center;
+        width: var(--footer-width);
+        margin: 0 auto;
+        padding: 1.1rem 0 1.3rem;
+        color: var(--footer-muted);
+        font-size: 0.8rem;
+        letter-spacing: -0.01em;
+    }
+
+    .site-footer-copyright {
+        margin: 0;
+    }
+
+    .site-footer-links {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 0.4rem 1.25rem;
+    }
+
+    .site-footer-top {
+        display: inline-flex;
+        justify-self: end;
+        align-items: center;
+        gap: 0.4rem;
+    }
+
+    .site-footer-copyright,
+    .site-footer-top {
+        white-space: nowrap;
+    }
+
+    .site-footer-top svg {
+        width: 0.75rem;
+        height: 0.75rem;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.4;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+
+    .site-footer-links a,
+    .site-footer-top {
+        color: var(--footer-muted);
+        text-decoration: none;
+        transition: color 160ms ease;
+    }
+
+    .site-footer-links a:hover,
+    .site-footer-links a:focus-visible,
+    .site-footer-top:hover,
+    .site-footer-top:focus-visible {
+        color: var(--footer-accent);
+    }
+
+    .site-footer-links a:focus-visible,
+    .site-footer-top:focus-visible {
+        outline: 2px solid var(--footer-accent);
+        outline-offset: 3px;
+        border-radius: 0.35rem;
+    }
+
     @media (max-width: 38rem) {
-        /* Stacked: brand, links, copyright, then the tiles. */
-        .site-footer-inner {
-            grid-template-columns: minmax(0, 1fr);
-            row-gap: 2rem;
+        .site-footer-headline-line--shift {
+            margin-left: 1.25rem;
         }
-        .site-footer-links,
-        .site-footer-copyright {
-            grid-column: 1;
-        }
-        .site-footer-links {
-            flex-wrap: wrap;
-            gap: 1.75rem;
-        }
-        .site-footer-copyright {
-            margin: 0;
+        .site-footer-stage {
+            height: 6rem;
         }
         .site-footer-scatter {
             --tile-scale: 0.55;
-            height: 6rem;
+        }
+        /* Seven links don't fit one line at phone width: cap the row so they
+           wrap into two even rows instead of leaving one link alone. */
+        .site-footer-links {
+            max-width: 17rem;
+            column-gap: 1rem;
+        }
+        /* Stacked and centred: copyright, links, then "To Top". */
+        .site-footer-bar-inner {
+            grid-template-columns: minmax(0, 1fr);
+            justify-items: center;
+            row-gap: 0.65rem;
+            text-align: center;
+        }
+        .site-footer-top {
+            justify-self: center;
         }
     }
 

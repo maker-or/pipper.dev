@@ -110,6 +110,11 @@ import {
 import type { AnalyticsEventName, AnalyticsProperties } from "./analytics-schema.ts";
 import { agentAnalyticsIdentity } from "./analytics-sanitize.ts";
 import { startRecoveryProperties } from "./agents/start-recovery.ts";
+import {
+  classifyUsageLimitError,
+  classifyUsageLimitReplyText,
+  extractUsageLimitResetAt,
+} from "./usage/limit-errors.ts";
 import type {
   MonitorProcessDescriptor,
   MonitorSwitchPhase,
@@ -322,6 +327,11 @@ export class AgentConnectionManager {
     } | null,
   ) => void;
   private readonly onRunningThreadsChanged?: (threadIds: string[]) => void;
+  private readonly onUsageLimitHit?: (
+    agentId: string,
+    info: { since: string; resetsAt?: string },
+  ) => void;
+  private readonly onTurnSucceeded?: (agentId: string) => void;
 
   private activeProjectId: string | null = null;
   private activeThreadId: string | null = null;
@@ -412,6 +422,8 @@ export class AgentConnectionManager {
     broadcastActiveProject?: (projectId: string) => void;
     captureAnalytics?: (name: AnalyticsEventName, properties: AnalyticsProperties) => void;
     onRunningThreadsChanged?: (threadIds: string[]) => void;
+    onUsageLimitHit?: (agentId: string, info: { since: string; resetsAt?: string }) => void;
+    onTurnSucceeded?: (agentId: string) => void;
     setAgentContext?: (
       ctx: {
         agentId?: string | null;
@@ -478,6 +490,8 @@ export class AgentConnectionManager {
     this.broadcastActiveProject = options.broadcastActiveProject;
     this.captureAnalytics = options.captureAnalytics;
     this.onRunningThreadsChanged = options.onRunningThreadsChanged;
+    this.onUsageLimitHit = options.onUsageLimitHit;
+    this.onTurnSucceeded = options.onTurnSucceeded;
     this.setAgentContext = options.setAgentContext;
     this.broadcaster = new RendererBroadcaster({
       send: this.sendToRenderer,
@@ -1915,6 +1929,19 @@ export class AgentConnectionManager {
       return;
     }
 
+    if (
+      runtime.promptInFlight &&
+      runtime.agentId === "antigravity-acp" &&
+      update.sessionUpdate === "agent_message_chunk" &&
+      "text" in update.content
+    ) {
+      // Quota notices arrive as reply text; keep a bounded copy for this turn.
+      runtime.turnReplyText = (runtime.turnReplyText ?? "") + update.content.text;
+      if (runtime.turnReplyText.length > 1_000) {
+        runtime.turnReplyText = runtime.turnReplyText.slice(-1_000);
+      }
+    }
+
     // A preserved snapshot runtime has no activation owning its session: a
     // failed or superseded session/load can keep streaming, and those updates
     // must not be written into the restored transcript as live content. Only a
@@ -2154,6 +2181,7 @@ export class AgentConnectionManager {
     if (!prompt) return;
 
     runtime.promptInFlight = true;
+    runtime.turnReplyText = "";
     this.tasks.onTurnStarted(runtime.threadId, prompt.origin ?? "user");
     const turnStartedAt = Date.now();
     runtime.activeTurnId = `${runtime.threadId}:${turnStartedAt}:${++this.turnSequence}`;
@@ -2169,10 +2197,25 @@ export class AgentConnectionManager {
       ),
     });
 
+    let pendingUsageLimitHit: { since: string; resetsAt?: string } | null = null;
+
     void this.requestPrompt(live, runtime, prompt.blocks, prompt.streamingBehavior)
       .then((result) => {
         live.authRequiredMessage = null;
         this.settleRuntime(runtime);
+        this.onTurnSucceeded?.(runtime.agentId);
+        // A quota notice ends the turn normally. Record it after the success
+        // hook so it is not cleared by it; `finally` reports it.
+        if (
+          runtime.agentId === "antigravity-acp" &&
+          classifyUsageLimitReplyText(runtime.turnReplyText ?? "")
+        ) {
+          const notice = runtime.turnReplyText ?? "";
+          pendingUsageLimitHit = {
+            since: new Date().toISOString(),
+            resetsAt: extractUsageLimitResetAt(notice),
+          };
+        }
         this.captureAnalytics?.("turn_completed", {
           ...agentProps,
           thread_id: runtime.threadId,
@@ -2210,12 +2253,20 @@ export class AgentConnectionManager {
             getAgentDescriptor(live.agentId)?.authHint ?? "Sign in to your agent CLI, then retry.";
           this.prompts.rejectQueued(runtime.threadId, live.authRequiredMessage);
         }
+        const limitKind = classifyUsageLimitError(error);
+        if (limitKind === "usage_limit") {
+          pendingUsageLimitHit = {
+            since: new Date().toISOString(),
+            resetsAt: extractUsageLimitResetAt(error),
+          };
+        }
         this.settleRuntime(runtime);
         this.captureAnalytics?.("turn_failed", {
           ...agentProps,
           thread_id: runtime.threadId,
           turn_duration_ms: Date.now() - turnStartedAt,
           error_type: error instanceof Error ? error.name : undefined,
+          ...(limitKind ? { error_code: limitKind } : {}),
         });
         if (error instanceof Error && /timed out/i.test(error.message)) {
           this.captureAnalytics?.("prompt_timeout", {
@@ -2250,6 +2301,9 @@ export class AgentConnectionManager {
         runtime.activeTurnId = null;
         this.clearToolCallTiming(runtime.agentSessionId);
         this.pushState(runtime.threadId);
+        if (pendingUsageLimitHit) {
+          this.onUsageLimitHit?.(runtime.agentId, pendingUsageLimitHit);
+        }
         if (this.sessions.get(runtime.threadId) === runtime) {
           this.drainPromptQueue(runtime, live);
         }
@@ -3626,6 +3680,13 @@ export class AgentConnectionManager {
 
   isThreadTurnInFlight(threadId: string): boolean {
     return Boolean(this.sessions.get(threadId)?.promptInFlight);
+  }
+
+  hasInFlightTurnForAgent(agentId: string): boolean {
+    for (const runtime of this.sessions.values()) {
+      if (runtime.agentId === agentId && runtime.promptInFlight) return true;
+    }
+    return false;
   }
 
   /**
