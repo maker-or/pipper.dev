@@ -67,6 +67,13 @@ describe("promoteUnreleased", () => {
     expect(extractReleaseNotes(next, "0.0.24")).toBe("- Earlier release");
   });
 
+  test("ends with exactly one newline when the released section is the last one", () => {
+    const onlyUnreleased = "# Changelog\n\n## Unreleased\n\n- First release note\n";
+    const next = promoteUnreleased(onlyUnreleased, "0.0.26", "2026-12-01");
+    expect(next.endsWith("- First release note\n")).toBe(true);
+    expect(next.endsWith("\n\n")).toBe(false);
+  });
+
   test("refuses to release a version with no notes", () => {
     const empty = "# Changelog\n\n## Unreleased\n\n## 0.0.24 - 2026-11-11\n\n- Earlier\n";
     expect(() => promoteUnreleased(empty, "0.1.0", "2026-12-01")).toThrow(/empty/);

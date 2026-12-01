@@ -74,10 +74,10 @@ export function promoteUnreleased(changelog: string, version: string, date: stri
 
   const before = changelog.slice(0, heading.index);
   const after = changelog.slice(bodyEnd);
-  return `${before}## Unreleased\n\n## ${version} - ${date}\n\n${notes}\n\n${after}`.replace(
-    /\n{3,}/g,
-    "\n\n",
-  );
+  // Collapse blank runs, and end with exactly one newline as the formatter expects.
+  return `${before}## Unreleased\n\n## ${version} - ${date}\n\n${notes}\n\n${after}`
+    .replace(/\n{3,}/g, "\n\n")
+    .replace(/\n*$/, "\n");
 }
 
 /** Notes for one released version, or null when the changelog has no such section. */
