@@ -52,7 +52,8 @@ export type AnalyticsEventName =
   | "agent_switched"
   | "onboarding_step"
   // An agent failed to start and Pipper tried a repair (agents/start-recovery.ts).
-  | "agent_start_recovery";
+  | "agent_start_recovery"
+  | "usage_limits_opened";
 
 export interface AnalyticsBaseProperties {
   app_version: string;

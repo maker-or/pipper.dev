@@ -8,7 +8,14 @@ protocols:
       - pipper
 directories:
   output: release
-afterPack: scripts/after-pack.js
+# electron-updater reads update metadata (latest-mac.yml / latest.yml) from the
+# latest GitHub release of this repository. The feed is written into the app at
+# build time, so no manifest URL is hardcoded in the app.
+publish:
+  provider: github
+  owner: maker-or
+  repo: pipper.dev
+  releaseType: draft
 files:
   - out/**/*
   # Source maps are uploaded to PostHog for symbolication; never ship them.
@@ -19,24 +26,26 @@ asarUnpack:
   - "**/node_modules/node-pty/**/*"
 mac:
   artifactName: pipper-${version}-${arch}.${ext}
-  # Use an ad-hoc signature so macOS can load the embedded App Intents
-  # extension. The Sleepless daemon still authenticates the exact bundled
-  # executable path and peer user; no developer certificate is required.
-  identity: "-"
+  # Signing identity is never hardcoded. Release builds take it from CSC_NAME
+  # (set by scripts/mac-release.ts, which also notarizes via APPLE_KEYCHAIN_PROFILE).
+  # Local builds pass `-c.mac.identity=-` (ad-hoc) in package.json.
+  # forceCodeSigning makes a missing identity a hard error instead of an
+  # unsigned app that looks like a successful build.
+  forceCodeSigning: true
   icon: pipper.icon
   target:
+    # DMG is the first-install download. ZIP is what Squirrel.Mac (the macOS
+    # update engine behind electron-updater) downloads and swaps in.
     - target: dmg
+      arch:
+        - arm64
+    - target: zip
       arch:
         - arm64
   category: public.app-category.developer-tools
   hardenedRuntime: true
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.inherit.plist
-  # The App Intents extension is signed explicitly by scripts/after-pack.js
-  # with its App Sandbox + App Group entitlements. Do not replace that
-  # signature with Electron's generic inherited entitlements.
-  signIgnore:
-    - PipperIntents\.appex
   extraFiles:
     - from: native/sleepless/dist/omni-sleeplessctl
       to: MacOS/omni-sleeplessctl
@@ -46,8 +55,6 @@ mac:
       to: Library/LaunchDaemons/com.maker-or.omni.sleeplessd.plist
     - from: native/launch-intro/dist/pipper-launch-intro
       to: MacOS/pipper-launch-intro
-    - from: native/pipper-intents/dist/PipperIntents.appex
-      to: Extensions/PipperIntents.appex
   # pipper-launch-intro isn't listed: a listed binary must exist, and a build
   # with VITE_PIPPER_LAUNCH_INTRO=0 leaves it out. Signing finds and signs it
   # anyway when it is there.
@@ -57,6 +64,10 @@ mac:
 
 dmg:
   background: build/background.png
+  # Sign the disk image with the same Developer ID as the app, so Gatekeeper
+  # sees a signed container. Notarization of the DMG is still done separately
+  # by scripts/mac-release.ts (electron-builder only notarizes the app).
+  sign: true
 
 win:
   artifactName: pipper-${version}-win-${arch}.${ext}

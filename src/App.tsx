@@ -15,7 +15,8 @@ import { useMonitorTabSync } from "@/lib/monitor-tab-sync";
 import { reportStartupMilestone } from "@/lib/startup-timing";
 import { resolveTerminalWorkspace } from "@/lib/terminal-workspace";
 import { useAgentStore } from "@/store/agent-store";
-import { useLauncherUpdateStore } from "@/store/launcher-update-store";
+import { useAppUpdateStore } from "@/store/app-update-store";
+import { AppUpdateToasts } from "@/components/app-update-toasts";
 import { useProjectStore } from "@/store/project-store";
 import { makeWorkspaceKey, useTerminalStore } from "@/store/terminal-store";
 import { useWorkspaceViewStore } from "@/store/workspace-view-store";
@@ -35,7 +36,7 @@ export default function App() {
   const snapshotCwd = useAgentStore((state) => state.snapshot?.cwd ?? null);
   const snapshotProjectId = useAgentStore((state) => state.snapshot?.projectId ?? null);
   const draft = useWorkspaceViewStore((state) => state.draft);
-  const initializeLauncherUpdates = useLauncherUpdateStore((state) => state.initialize);
+  const initializeAppUpdates = useAppUpdateStore((state) => state.initialize);
   const selectedWorktreePathByProject = useWorktreeStore(
     (state) => state.selectedWorktreePathByProject,
   );
@@ -97,11 +98,11 @@ export default function App() {
 
   useEffect(() => {
     let cleanup: (() => void) | undefined;
-    void initializeLauncherUpdates().then((dispose) => {
+    void initializeAppUpdates().then((dispose) => {
       cleanup = dispose;
     });
     return () => cleanup?.();
-  }, [initializeLauncherUpdates]);
+  }, [initializeAppUpdates]);
 
   // A draft can target a project other than the active one, so its path comes
   // from the full list.
@@ -278,5 +279,10 @@ export default function App() {
     );
   }
 
-  return <HybridShell />;
+  return (
+    <>
+      <HybridShell />
+      <AppUpdateToasts />
+    </>
+  );
 }

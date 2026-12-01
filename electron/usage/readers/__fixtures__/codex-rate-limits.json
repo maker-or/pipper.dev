@@ -1,0 +1,73 @@
+{
+  "plusRateLimits": {
+    "ordinaryUsageAllowed": true,
+    "rateLimits": {
+      "limitId": "codex",
+      "limitName": null,
+      "normalModelSlug": null,
+      "primary": {
+        "usedPercent": 15,
+        "windowDurationMins": 300,
+        "resetsAt": 1796041769
+      },
+      "secondary": {
+        "usedPercent": 72,
+        "windowDurationMins": 10080,
+        "resetsAt": 1796193988
+      },
+      "credits": {
+        "hasCredits": false,
+        "unlimited": false,
+        "balance": "0"
+      },
+      "individualLimit": null,
+      "spendControlReached": false,
+      "planType": "plus",
+      "rateLimitReachedType": null
+    },
+    "rateLimitsByLimitId": {
+      "codex": {
+        "limitId": "codex",
+        "limitName": null,
+        "normalModelSlug": null,
+        "primary": {
+          "usedPercent": 15,
+          "windowDurationMins": 300,
+          "resetsAt": 1796041769
+        },
+        "secondary": {
+          "usedPercent": 72,
+          "windowDurationMins": 10080,
+          "resetsAt": 1796193988
+        },
+        "credits": {
+          "hasCredits": false,
+          "unlimited": false,
+          "balance": "0"
+        },
+        "individualLimit": null,
+        "spendControlReached": false,
+        "planType": "plus",
+        "rateLimitReachedType": null
+      }
+    },
+    "accountId": "acct-scrubbed-1",
+    "rateLimitUpsell": null
+  },
+  "plusAccount": {
+    "account": {
+      "type": "chatgpt",
+      "email": "user@example.com",
+      "planType": "plus",
+      "workspaceName": null
+    },
+    "userId": "user-scrubbed-1",
+    "requiresOpenaiAuth": true
+  },
+  "apiKeyAccount": {
+    "account": {
+      "type": "apiKey"
+    },
+    "requiresOpenaiAuth": false
+  }
+}

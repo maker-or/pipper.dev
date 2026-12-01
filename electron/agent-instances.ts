@@ -34,7 +34,9 @@ export const PROFILE_ENV_BY_DRIVER: Record<string, string> = {
   "grok-acp": "GROK_HOME",
   "copilot-acp": "COPILOT_HOME",
   "opencode-acp": "XDG_DATA_HOME",
-  "antigravity-acp": "AGY_HOME",
+  // Antigravity has no profile directory: `AGY_HOME` does not isolate the
+  // login (a fresh AGY_HOME still reuses the signed-in account), so a second
+  // account would silently act as the first. It is not offered as a profile.
 };
 
 /**

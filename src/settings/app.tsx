@@ -14,7 +14,8 @@ import { WorkspaceStateGallery } from "@/components/workspace-state-gallery";
 import { ThemePicker } from "@/components/theme-picker";
 import { createProviderLogoIcon } from "@/components/provider-logos";
 import { Elevated } from "@/lib/elevated";
-import type { IconComponent } from "@/lib/icon-context";
+import { SettingRow } from "@/settings/setting-row";
+import { UpdatesView } from "@/settings/updates-view";
 import { useAgentRegistryStore } from "@/store/agent-registry-store";
 import { useTabGestureStore } from "@/store/tab-gesture-store";
 import type { AcpAgentDescriptor, BrowserConfig } from "../../contracts/acp.ts";
@@ -61,7 +62,8 @@ type SectionId =
   | "keyboard"
   | "power"
   | "remote"
-  | "storage";
+  | "storage"
+  | "updates";
 
 const NAV_ITEMS: Array<{ id: SectionId; label: string; hidden?: boolean }> = [
   // Hidden while Pipper is designed dark-first; AppearanceView and the theme
@@ -77,6 +79,7 @@ const NAV_ITEMS: Array<{ id: SectionId; label: string; hidden?: boolean }> = [
   { id: "keyboard", label: "Keyboard & trackpad" },
   { id: "power", label: "Power" },
   { id: "storage", label: "Storage" },
+  { id: "updates", label: "Updates" },
   // Held back from release builds; see contracts/features.ts.
   { id: "remote", label: "Remote", hidden: !REMOTE_ENABLED },
 ];
@@ -108,35 +111,6 @@ function setupGuideUrl(agentId: string): string | null {
 
 function agentLogoKey(agent: AcpAgentDescriptor): string {
   return agent.icon ?? agent.id ?? agent.name;
-}
-
-function SettingRow({
-  icon: Icon,
-  title,
-  description,
-  children,
-}: {
-  icon?: IconComponent;
-  title: string;
-  description?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex min-h-[76px] items-center gap-4 px-4 py-3">
-      {Icon && (
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-surface-3 text-muted-foreground shadow-surface-1">
-          <Icon size={18} strokeWidth={1.8} />
-        </div>
-      )}
-      <div className="min-w-0 flex-1">
-        <div className="text-[13px] font-medium text-foreground">{title}</div>
-        {description && (
-          <div className="mt-0.5 text-[11px] leading-4 text-muted-foreground">{description}</div>
-        )}
-      </div>
-      <div className="flex shrink-0 items-center">{children}</div>
-    </div>
-  );
 }
 
 function Kbd({ children }: { children: React.ReactNode }) {
@@ -351,6 +325,10 @@ function AgentsSettingsSection() {
 }
 
 const SECTION_META: Record<SectionId, { title: string; blurb: string }> = {
+  updates: {
+    title: "Updates",
+    blurb: "Get new versions of Pipper.",
+  },
   storage: {
     title: "Storage",
     blurb: "Control dependency installs and see what each workspace uses on disk.",
@@ -473,6 +451,11 @@ function KeyboardView() {
             action: "Close tab",
             description: "",
             keys: mod === "⌘" ? ["⌘", "W"] : ["Ctrl", "W"],
+          },
+          {
+            action: "Usage limits",
+            description: "Opens the global subscription usage limits tab.",
+            keys: mod === "⌘" ? ["⌘", "U"] : ["Ctrl", "U"],
           },
           {
             action: "Switch tabs",
@@ -932,6 +915,7 @@ export function SettingsApp() {
                 {section === "keyboard" && <KeyboardView />}
                 {section === "power" && <PowerView />}
                 {section === "storage" && <StorageView />}
+                {section === "updates" && <UpdatesView />}
                 {section === "remote" && <RemoteView />}
               </main>
             </ScrollArea>

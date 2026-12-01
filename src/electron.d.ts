@@ -1,4 +1,5 @@
 import type { Project, ProjectFileTreeSnapshot } from "../contracts/projects.ts";
+import type { UsageLimitsSnapshot } from "../contracts/usage-limits.ts";
 import type { FilePreviewInfo, FilePreviewTarget } from "../contracts/file-preview.ts";
 import type { DatabaseCompactionResult, WorkspaceDiskUsageReport } from "../contracts/storage.ts";
 import type { GitHubApi } from "../contracts/github.ts";
@@ -54,11 +55,7 @@ import type {
   AgentTaskSnapshot,
   ThreadProposalSnapshot,
 } from "../../contracts/agent-tasks.ts";
-import type {
-  LauncherDownloadProgress,
-  LauncherUpdateDiagnostics,
-  LauncherUpdateState,
-} from "../../contracts/launcher-updates.ts";
+import type { AppUpdateState } from "../../contracts/app-updates.ts";
 import type {
   MonitorConnectionEpisode,
   MonitorAcpUpdate,
@@ -142,24 +139,12 @@ declare global {
         onDevicesChanged: (callback: (state: RemoteDevicesState) => void) => () => void;
         setStandby: (active: boolean) => Promise<void>;
       };
-      launcherUpdate: {
-        check: () => Promise<LauncherUpdateState>;
-        getState: () => Promise<LauncherUpdateState>;
-        isDismissedForSession: () => Promise<boolean>;
-        download: () => Promise<LauncherUpdateState>;
-        cancelDownload: () => Promise<LauncherUpdateState>;
-        dismissForSession: () => Promise<LauncherUpdateState>;
-        installAndQuit: () => Promise<{ success: boolean; error?: string }>;
-        retryDownload: () => Promise<LauncherUpdateState>;
-        openDownloadFolder: () => Promise<void>;
-        downloadInBrowser: () => Promise<void>;
-        clearDownloadedUpdate: () => Promise<LauncherUpdateState>;
-        getDiagnostics: () => Promise<LauncherUpdateDiagnostics>;
-        copyDiagnostics: () => Promise<void>;
-        onStateChanged: (callback: (state: LauncherUpdateState) => void) => () => void;
-        onProgress: (callback: (progress: LauncherDownloadProgress) => void) => () => void;
-        onOpenDetails: (callback: () => void) => () => void;
-        onDismissedForSession: (callback: () => void) => () => void;
+      appUpdate: {
+        check: () => Promise<AppUpdateState>;
+        getState: () => Promise<AppUpdateState>;
+        download: () => Promise<AppUpdateState>;
+        installAndRestart: () => Promise<void>;
+        onStateChanged: (callback: (state: AppUpdateState) => void) => () => void;
       };
       projects: {
         list: () => Promise<Project[]>;
@@ -294,6 +279,14 @@ declare global {
         onNewTab: (callback: () => void) => () => void;
         onNewTerminal: (callback: () => void) => () => void;
         onCloseActive: (callback: () => void) => () => void;
+        onOpenUsage: (callback: () => void) => () => void;
+      };
+      usageLimits: {
+        getSnapshot: () => Promise<UsageLimitsSnapshot>;
+        refresh: (instanceId?: string) => Promise<void>;
+        setViewOpen: (open: boolean) => Promise<void>;
+        trackOpened: () => Promise<void>;
+        onChange: (cb: (snapshot: UsageLimitsSnapshot) => void) => () => void;
       };
       agent: {
         getState: () => Promise<AcpSessionState>;

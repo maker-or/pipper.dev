@@ -259,18 +259,19 @@ const connectorLogos = CONNECTOR_CATALOG.flatMap((entry) => {
     function startDownload() {
         if (downloadInFlight) return;
         downloadInFlight = true;
-        const isWindows = /win/i.test(navigator.userAgent);
-        const manifestUrl = isWindows
-            ? "/api/launcher/latest-windows.json"
-            : "/api/launcher/latest.json";
-        fetch(manifestUrl, { cache: "no-store" })
+        const platform = /win/i.test(navigator.userAgent) ? "windows" : "mac";
+        fetch("/api/downloads.json", { cache: "no-store" })
             .then((response) => {
                 if (!response.ok) throw new Error(`HTTP ${response.status}`);
                 return response.json();
             })
-            .then((manifest) => {
-                const url = new URL(manifest.url, window.location.origin);
-                if (url.protocol !== "https:") throw new Error("bad url");
+            .then((downloads) => {
+                const file = downloads.platforms?.[platform];
+                if (!file) throw new Error("no installer for this platform");
+                const url = new URL(file.url);
+                if (url.protocol !== "https:" || url.hostname !== "github.com") {
+                    throw new Error("bad url");
+                }
                 // Assigning location to an attachment response (.dmg/.exe)
                 // downloads without unloading the page — most reliable
                 // cross-browser trigger (anchor+download is ignored

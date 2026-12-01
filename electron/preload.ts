@@ -43,11 +43,7 @@ import type {
   AgentTaskSnapshot,
   ThreadProposalSnapshot,
 } from "../contracts/agent-tasks.ts";
-import type {
-  LauncherDownloadProgress,
-  LauncherUpdateDiagnostics,
-  LauncherUpdateState,
-} from "../contracts/launcher-updates.ts";
+import type { AppUpdateState } from "../contracts/app-updates.ts";
 import type {
   MonitorConnectionEpisode,
   MonitorDemand,
@@ -85,6 +81,7 @@ import type {
   ThreadBenchmarkRun,
   ThreadBenchmarkStatus,
 } from "../contracts/benchmark.ts";
+import type { UsageLimitsSnapshot } from "../contracts/usage-limits.ts";
 
 export interface CreateProjectInput {
   name: string;
@@ -193,49 +190,16 @@ const api = {
     },
     setStandby: (active: boolean): Promise<void> => ipcRenderer.invoke("remote:setStandby", active),
   },
-  launcherUpdate: {
-    check: (): Promise<LauncherUpdateState> => ipcRenderer.invoke("launcher-update:check"),
-    getState: (): Promise<LauncherUpdateState> => ipcRenderer.invoke("launcher-update:getState"),
-    isDismissedForSession: (): Promise<boolean> =>
-      ipcRenderer.invoke("launcher-update:isDismissedForSession"),
-    download: (): Promise<LauncherUpdateState> => ipcRenderer.invoke("launcher-update:download"),
-    cancelDownload: (): Promise<LauncherUpdateState> =>
-      ipcRenderer.invoke("launcher-update:cancelDownload"),
-    dismissForSession: (): Promise<LauncherUpdateState> =>
-      ipcRenderer.invoke("launcher-update:dismissForSession"),
-    installAndQuit: (): Promise<{ success: boolean; error?: string }> =>
-      ipcRenderer.invoke("launcher-update:installAndQuit"),
-    retryDownload: (): Promise<LauncherUpdateState> =>
-      ipcRenderer.invoke("launcher-update:retryDownload"),
-    openDownloadFolder: (): Promise<void> =>
-      ipcRenderer.invoke("launcher-update:openDownloadFolder"),
-    downloadInBrowser: (): Promise<void> => ipcRenderer.invoke("launcher-update:downloadInBrowser"),
-    clearDownloadedUpdate: (): Promise<LauncherUpdateState> =>
-      ipcRenderer.invoke("launcher-update:clearDownloadedUpdate"),
-    getDiagnostics: (): Promise<LauncherUpdateDiagnostics> =>
-      ipcRenderer.invoke("launcher-update:getDiagnostics"),
-    copyDiagnostics: (): Promise<void> => ipcRenderer.invoke("launcher-update:copyDiagnostics"),
-    onStateChanged: (callback: (state: LauncherUpdateState) => void) => {
-      const listener = (_event: Electron.IpcRendererEvent, state: LauncherUpdateState) =>
+  appUpdate: {
+    check: (): Promise<AppUpdateState> => ipcRenderer.invoke("app-update:check"),
+    getState: (): Promise<AppUpdateState> => ipcRenderer.invoke("app-update:getState"),
+    download: (): Promise<AppUpdateState> => ipcRenderer.invoke("app-update:download"),
+    installAndRestart: (): Promise<void> => ipcRenderer.invoke("app-update:installAndRestart"),
+    onStateChanged: (callback: (state: AppUpdateState) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, state: AppUpdateState) =>
         callback(state);
-      ipcRenderer.on("launcher-update:stateChanged", listener);
-      return () => ipcRenderer.removeListener("launcher-update:stateChanged", listener);
-    },
-    onProgress: (callback: (progress: LauncherDownloadProgress) => void) => {
-      const listener = (_event: Electron.IpcRendererEvent, progress: LauncherDownloadProgress) =>
-        callback(progress);
-      ipcRenderer.on("launcher-update:progress", listener);
-      return () => ipcRenderer.removeListener("launcher-update:progress", listener);
-    },
-    onOpenDetails: (callback: () => void) => {
-      const listener = () => callback();
-      ipcRenderer.on("launcher-update:openDetails", listener);
-      return () => ipcRenderer.removeListener("launcher-update:openDetails", listener);
-    },
-    onDismissedForSession: (callback: () => void) => {
-      const listener = () => callback();
-      ipcRenderer.on("launcher-update:dismissedForSession", listener);
-      return () => ipcRenderer.removeListener("launcher-update:dismissedForSession", listener);
+      ipcRenderer.on("app-update:stateChanged", listener);
+      return () => ipcRenderer.removeListener("app-update:stateChanged", listener);
     },
   },
   projects: {
@@ -460,6 +424,29 @@ const api = {
       ipcRenderer.on("tabs:closeActive", listener);
       return () => {
         ipcRenderer.removeListener("tabs:closeActive", listener);
+      };
+    },
+    onOpenUsage: (callback: () => void) => {
+      const listener = () => callback();
+      ipcRenderer.on("tabs:openUsage", listener);
+      return () => {
+        ipcRenderer.removeListener("tabs:openUsage", listener);
+      };
+    },
+  },
+  usageLimits: {
+    getSnapshot: (): Promise<UsageLimitsSnapshot> => ipcRenderer.invoke("usageLimits:getSnapshot"),
+    refresh: (instanceId?: string): Promise<void> =>
+      ipcRenderer.invoke("usageLimits:refresh", instanceId),
+    setViewOpen: (open: boolean): Promise<void> =>
+      ipcRenderer.invoke("usageLimits:setViewOpen", open),
+    trackOpened: (): Promise<void> => ipcRenderer.invoke("usageLimits:trackOpened"),
+    onChange: (cb: (snapshot: UsageLimitsSnapshot) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, snapshot: UsageLimitsSnapshot) =>
+        cb(snapshot);
+      ipcRenderer.on("usageLimits:changed", listener);
+      return () => {
+        ipcRenderer.removeListener("usageLimits:changed", listener);
       };
     },
   },

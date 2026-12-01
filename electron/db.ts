@@ -339,6 +339,14 @@ export function getDb(): DatabaseSync {
   `);
 
   db.exec(`
+    CREATE TABLE IF NOT EXISTS usage_limits_cache (
+      instance_id TEXT PRIMARY KEY,
+      snapshot_json TEXT NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+  `);
+
+  db.exec(`
     UPDATE threads
     SET created_at = COALESCE(
       created_at,
@@ -535,4 +543,52 @@ export function setAppSetting(key: string, value: string | null): void {
        ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
     )
     .run(key, value);
+}
+
+export interface UsageLimitsCacheRow {
+  instanceId: string;
+  snapshotJson: string;
+  updatedAt: number;
+}
+
+export function listUsageLimitsCache(): UsageLimitsCacheRow[] {
+  const rows = getDb()
+    .prepare("SELECT instance_id, snapshot_json, updated_at FROM usage_limits_cache")
+    .all() as Array<{ instance_id: string; snapshot_json: string; updated_at: number }>;
+  return rows.map((row) => ({
+    instanceId: row.instance_id,
+    snapshotJson: row.snapshot_json,
+    updatedAt: row.updated_at,
+  }));
+}
+
+export function saveUsageLimitsCache(
+  instanceId: string,
+  snapshotJson: string,
+  updatedAt: number,
+): void {
+  getDb()
+    .prepare(
+      `INSERT INTO usage_limits_cache (instance_id, snapshot_json, updated_at)
+       VALUES (?, ?, ?)
+       ON CONFLICT(instance_id) DO UPDATE SET
+         snapshot_json = excluded.snapshot_json,
+         updated_at = excluded.updated_at`,
+    )
+    .run(instanceId, snapshotJson, updatedAt);
+}
+
+export function deleteUsageLimitsCache(instanceId: string): void {
+  getDb().prepare("DELETE FROM usage_limits_cache WHERE instance_id = ?").run(instanceId);
+}
+
+export function getRecentlyUsedAgentIds(sinceMs: number): string[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT DISTINCT agent_id
+       FROM threads
+       WHERE COALESCE(last_used_at, created_at, 0) >= ?`,
+    )
+    .all(sinceMs) as Array<{ agent_id: string }>;
+  return rows.map((row) => row.agent_id);
 }

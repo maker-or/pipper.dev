@@ -13,6 +13,12 @@
       "runtimeArgs": ["--bun", "vite", "--port", "5199", "--strictPort"],
       "port": 5199,
       "url": "http://localhost:5199"
+    },
+    {
+      "name": "marketing",
+      "runtimeExecutable": "bun",
+      "runtimeArgs": ["run", "--cwd", "marketing", "astro", "dev", "--port", "4321"],
+      "port": 4321
     }
   ]
 }

@@ -12,6 +12,7 @@ import type { DraftState } from "../../contracts/composer.ts";
  *   filling 100% width.
  * - `diff` — the active thread's changes tab (hybrid shell), filling 100%
  *   width. Basic shows the same changes as a split beside the thread instead.
+ * - `usage` — global subscription usage limits tab, filling 100% width.
  *
  * Agent threads and terminals share one tab strip in the header. Only the
  * mode + which terminal is active live here; the active *thread* identity
@@ -22,7 +23,7 @@ import type { DraftState } from "../../contracts/composer.ts";
  * Chrome (title-bar project name, file tree, etc.) must read draft.projectId
  * rather than ambient activeProject while a draft is active.
  */
-export type WorkspaceMode = "agent" | "terminal" | "preview" | "diff";
+export type WorkspaceMode = "agent" | "terminal" | "preview" | "diff" | "usage";
 
 export type BeginDraftOptions = {
   /** Soft-default project chip from ambient active project. */
@@ -34,6 +35,8 @@ export type BeginDraftOptions = {
 interface WorkspaceViewState {
   mode: WorkspaceMode;
   activeTerminalId: string | null;
+  /** Whether the global Usage limits tab is open in the tab bar. */
+  usageOpen: boolean;
   /**
    * Optimistic switch target while `switchThread` is in flight. The header
    * sets it the instant a tab is clicked so the conversation can show a
@@ -56,6 +59,8 @@ interface WorkspaceViewState {
   showTerminal: (sessionId: string) => void;
   showPreview: () => void;
   showDiff: () => void;
+  showUsage: () => void;
+  closeUsage: () => void;
   setActiveTerminalId: (sessionId: string | null) => void;
   requestThread: (threadId: string | null) => void;
   beginDraft: (options?: BeginDraftOptions) => void;
@@ -81,6 +86,7 @@ interface WorkspaceViewState {
 export const useWorkspaceViewStore = create<WorkspaceViewState>((set, get) => ({
   mode: "agent",
   activeTerminalId: null,
+  usageOpen: false,
   requestedThreadId: null,
   draft: null,
   draftCompletionThreadId: null,
@@ -89,6 +95,12 @@ export const useWorkspaceViewStore = create<WorkspaceViewState>((set, get) => ({
   showTerminal: (sessionId) => set({ mode: "terminal", activeTerminalId: sessionId }),
   showPreview: () => set({ mode: "preview" }),
   showDiff: () => set({ mode: "diff" }),
+  showUsage: () => set({ mode: "usage", usageOpen: true }),
+  closeUsage: () =>
+    set((state) => ({
+      usageOpen: false,
+      mode: state.mode === "usage" ? "agent" : state.mode,
+    })),
   setActiveTerminalId: (sessionId) => set({ activeTerminalId: sessionId }),
   requestThread: (threadId) => set({ requestedThreadId: threadId }),
 

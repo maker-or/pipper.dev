@@ -82,7 +82,13 @@ export function isCloseTabShortcutEvent(event: KeyboardEvent): boolean {
   return event.code === "KeyW" || event.key.toLowerCase() === "w";
 }
 
-export type ActiveTabKind = "preview" | "diff" | "terminal" | "draft" | "thread";
+/** ⌘U / Ctrl+U — open Usage limits tab. */
+export function isUsageShortcutEvent(event: KeyboardEvent): boolean {
+  if (!isPlainModShortcut(event)) return false;
+  return event.code === "KeyU" || event.key.toLowerCase() === "u";
+}
+
+export type ActiveTabKind = "preview" | "diff" | "terminal" | "usage" | "draft" | "thread";
 
 /**
  * Which tab ⌘W closes: the one on screen. A draft can sit behind a terminal
@@ -90,13 +96,14 @@ export type ActiveTabKind = "preview" | "diff" | "terminal" | "draft" | "thread"
  * view mode decides before the draft does.
  */
 export function activeTabToClose(input: {
-  mode: "agent" | "terminal" | "preview" | "diff";
+  mode: "agent" | "terminal" | "preview" | "diff" | "usage";
   terminalId: string | null;
   hasDraft: boolean;
   threadId: string | null;
 }): ActiveTabKind | null {
   if (input.mode === "preview") return "preview";
   if (input.mode === "diff") return "diff";
+  if (input.mode === "usage") return "usage";
   if (input.mode === "terminal" && input.terminalId) return "terminal";
   if (input.hasDraft) return "draft";
   return input.threadId ? "thread" : null;

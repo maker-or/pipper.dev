@@ -1,16 +1,27 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Hardened-runtime exceptions for the main app binary. Each one is needed:
+  Pipper launches its own binary with ELECTRON_RUN_AS_NODE=1 to run agent CLIs,
+  MCP servers, connectors, and the browser service (electron/agents/registry.ts,
+  electron/connectors/connector-gateway.ts, electron/agent-tasks,
+  electron/browser), so this binary also runs arbitrary npm packages.
+
+  Deliberately absent: com.apple.security.cs.allow-dyld-environment-variables.
+  Nothing needs it, and it would let DYLD_* variables inject libraries into a
+  Developer ID signed process that the keychain trusts.
+-->
 <plist version="1.0">
 <dict>
-  <!-- Allows executing unsigned / dynamically generated code (required for local JIT, Node.js, and Bun processes) -->
-  <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
-  <true/>
-  <!-- Allows loading dynamic libraries without signature validation -->
-  <key>com.apple.security.cs.disable-library-validation</key>
-  <true/>
+  <!-- V8 compiles JavaScript at runtime, in the app and in node mode. -->
   <key>com.apple.security.cs.allow-jit</key>
   <true/>
-	<key>com.apple.security.cs.allow-dyld-environment-variables</key>
-	<true/>
+  <!-- V8 and WebAssembly also need writable executable memory. -->
+  <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+  <true/>
+  <!-- Agents and MCP servers run in node mode and load native addons from npm
+       that are unsigned or signed by other teams. Removing this breaks them. -->
+  <key>com.apple.security.cs.disable-library-validation</key>
+  <true/>
 </dict>
 </plist>

@@ -4,6 +4,7 @@ import {
   isCloseTabShortcutEvent,
   isNewTabShortcutEvent,
   isNewTerminalShortcutEvent,
+  isUsageShortcutEvent,
   tabIndexFromShortcutEvent,
   tabValueAfterSwipe,
   tabValueAtShortcutIndex,
@@ -137,8 +138,18 @@ describe("closing the active tab", () => {
   test("closes the tab on screen, even when a draft sits behind it", () => {
     expect(activeTabToClose({ ...base, mode: "preview" })).toBe("preview");
     expect(activeTabToClose({ ...base, mode: "diff" })).toBe("diff");
+    expect(activeTabToClose({ ...base, mode: "usage" })).toBe("usage");
     expect(activeTabToClose({ ...base, mode: "terminal" })).toBe("terminal");
     expect(activeTabToClose({ ...base, mode: "agent" })).toBe("draft");
+  });
+
+  test("⌘U / Ctrl+U is the open-usage shortcut", () => {
+    expect(isUsageShortcutEvent(keyEvent({ key: "u", metaKey: true, code: "KeyU" }))).toBe(true);
+    expect(isUsageShortcutEvent(keyEvent({ key: "U", ctrlKey: true, code: "KeyU" }))).toBe(true);
+    expect(isUsageShortcutEvent(keyEvent({ key: "u" }))).toBe(false);
+    expect(
+      isUsageShortcutEvent(keyEvent({ key: "u", metaKey: true, shiftKey: true, code: "KeyU" })),
+    ).toBe(false);
   });
 
   test("closes the thread when no draft is open, and nothing when there is none", () => {

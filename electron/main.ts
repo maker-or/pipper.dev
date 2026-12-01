@@ -23,6 +23,7 @@ import {
   markLaunchComplete,
   readLaunchState,
   readWorkspaceSelections,
+  updateLaunchSelection,
   updateWorkspaceSelection,
 } from "./launch-state";
 import { pickWorkspaceThread } from "../contracts/workspace-scope.ts";
@@ -205,6 +206,7 @@ import type { RemoteAccessController } from "./remote-access.ts";
 import { DesktopIdentity, withSignInParams, type SecretBox } from "./desktop-identity.ts";
 import type { RemoteScope, RemoteTransport } from "../contracts/remote.ts";
 import { ThreadBenchmarkController } from "./thread-benchmark.ts";
+import { UsageLimitsService } from "./usage/usage-limits-service.ts";
 import type {
   ThreadBenchmarkMode,
   ThreadBenchmarkOpenPath,
@@ -217,19 +219,12 @@ prependStandardPaths();
 // launch doesn't get. Agent launches wait for it.
 void shellPathReady();
 
-import { getPipperLibraryPath } from "./paths";
-import { LauncherUpdateManager } from "./launcher-update-manager";
-import { launchLauncherInstaller } from "./launcher-update-install.ts";
-import { resolveLauncherUpdateManifestUrl } from "./launcher-update-config.ts";
+import { AppUpdater } from "./app-updater.ts";
 import { runShutdownSteps } from "./bounded-shutdown.ts";
 import { waitForPidsToExit } from "./child-process.ts";
 import { killAllProviderProcessesSync } from "./provider-processes.ts";
 import { popupNativeMenu } from "./native-menu.ts";
 import { parseNativeMenuRequest } from "../contracts/native-menu.ts";
-import {
-  PIPPER_LAUNCHER_MAC_MANIFEST_URL,
-  PIPPER_LAUNCHER_WINDOWS_MANIFEST_URL,
-} from "../contracts/launcher-release-urls.ts";
 
 const mainDir = dirname(fileURLToPath(import.meta.url));
 
@@ -486,6 +481,7 @@ let settingsWindow: BrowserWindow | null = null;
 let themeLabWindow: BrowserWindow | null = null;
 let agentManager: AgentManager | null = null;
 let browserService: BrowserService | null = null;
+let usageLimitsService: UsageLimitsService | null = null;
 /**
  * Single source of truth for "can the user currently see the main window".
  * Consumed by the agent bridge (hidden-window delta coalescing) and the OS
@@ -539,7 +535,7 @@ function startStartupAgentActivation(reason: "first-paint" | "fallback"): void {
 let monitorService: MonitorService | null = null;
 /** webContents ids whose navigation/destroy listeners end their live-feed subscription. */
 const liveFeedSenders = new Set<number>();
-let launcherUpdateManager: LauncherUpdateManager | null = null;
+let appUpdater: AppUpdater | null = null;
 let sleeplessController: SleeplessController | null = null;
 let remoteAccess: RemoteAccessController | null = null;
 let desktopIdentityInstance: DesktopIdentity | null = null;
@@ -619,19 +615,8 @@ function startDeferredStartupWork(): void {
     console.error("[Sleepless] Initialization failed:", error);
   });
 
-  const updates = launcherUpdateManager;
-  if (!updates) return;
-  logStartupMilestone("launcher-recovery:start");
-  void updates
-    .recover()
-    .then(() => {
-      logStartupMilestone("launcher-recovery:complete");
-      updates.startPeriodicChecks();
-      return updates.check();
-    })
-    .catch((error) => {
-      console.error("[Startup] Launcher recovery failed:", error);
-    });
+  appUpdater?.start();
+  void appUpdater?.check();
 }
 
 function scheduleDeferredStartupWork(): void {
@@ -941,9 +926,28 @@ async function drainStartupSiriRequests(): Promise<void> {
   }
 }
 
-function requireLauncherUpdateManager(): LauncherUpdateManager {
-  if (!launcherUpdateManager) throw new Error("Launcher update manager is not initialized.");
-  return launcherUpdateManager;
+/**
+ * A check the user asked for always answers. An available update and a failure
+ * already show the in-app notice; "up to date" and "not available in this
+ * build" have no notice, so they get a native message box.
+ */
+async function checkForUpdatesFromMenu(): Promise<void> {
+  if (!appUpdater) return;
+  const state = await appUpdater.check({ manual: true });
+  const updatesOff = !app.isPackaged;
+  if (!updatesOff && state.phase !== "up_to_date") return;
+  await dialog.showMessageBox({
+    type: "info",
+    message: updatesOff ? "Updates are off in development builds" : "Pipper is up to date",
+    detail: updatesOff
+      ? "Install a release build from pipper.dev to receive updates."
+      : `You have the latest version, ${app.getVersion()}.`,
+  });
+}
+
+function requireAppUpdater(): AppUpdater {
+  if (!appUpdater) throw new Error("Application updater is not initialized.");
+  return appUpdater;
 }
 
 /**
@@ -1819,7 +1823,8 @@ function sendMainWindowTabEvent(
     | "tabs:newTab"
     | "tabs:newTerminal"
     | "tabs:closeActive"
-    | "tabs:swipe",
+    | "tabs:swipe"
+    | "tabs:openUsage",
   ...args: unknown[]
 ) {
   if (!mainWindow || mainWindow.isDestroyed()) return;
@@ -1948,6 +1953,11 @@ function buildAppMenu(): void {
         { role: "toggleDevTools" },
         { type: "separator" as const },
         {
+          label: "Usage Limits",
+          accelerator: "CommandOrControl+U",
+          click: () => sendMainWindowTabEvent("tabs:openUsage"),
+        },
+        {
           label: "Runtime Monitor",
           accelerator: "CommandOrControl+Shift+M",
           click: () => createMonitorWindow(),
@@ -1989,23 +1999,7 @@ function buildAppMenu(): void {
         {
           label: "Check for Updates…",
           click: () => {
-            void launcherUpdateManager?.check();
-          },
-        },
-        {
-          label: "Application Update Details…",
-          click: () => {
-            const noWindow =
-              (!mainWindow || mainWindow.isDestroyed()) &&
-              (!launchWindow || launchWindow.isDestroyed());
-            if (noWindow) {
-              createLaunchWindow();
-              launchWindow?.webContents.once("did-finish-load", () =>
-                launchWindow?.webContents.send("launcher-update:openDetails", {}),
-              );
-            }
-            launcherUpdateManager?.showForSession();
-            if (!noWindow) broadcastToWindows("launcher-update:openDetails", {});
+            void checkForUpdatesFromMenu();
           },
         },
       ],
@@ -2046,50 +2040,11 @@ function registerIpc(): void {
     },
   );
 
-  ipcMain.handle("launcher-update:check", () => requireLauncherUpdateManager().check());
-  ipcMain.handle("launcher-update:getState", () => requireLauncherUpdateManager().getState());
-  ipcMain.handle("launcher-update:isDismissedForSession", () =>
-    requireLauncherUpdateManager().isDismissedForSession(),
-  );
-  ipcMain.handle("launcher-update:download", () => requireLauncherUpdateManager().download());
-  ipcMain.handle("launcher-update:cancelDownload", () =>
-    requireLauncherUpdateManager().cancelDownload(),
-  );
-  ipcMain.handle("launcher-update:dismissForSession", () => {
-    const state = requireLauncherUpdateManager().dismissForSession();
-    broadcastToWindows("launcher-update:dismissedForSession", {});
-    return state;
-  });
-  ipcMain.handle("launcher-update:retryDownload", () =>
-    requireLauncherUpdateManager().retryDownload(),
-  );
-  ipcMain.handle("launcher-update:openDownloadFolder", () =>
-    requireLauncherUpdateManager().openDownloadFolder(),
-  );
-  ipcMain.handle("launcher-update:downloadInBrowser", () =>
-    requireLauncherUpdateManager().downloadInBrowser(),
-  );
-  ipcMain.handle("launcher-update:clearDownloadedUpdate", () =>
-    requireLauncherUpdateManager().clearDownloadedUpdate(),
-  );
-  ipcMain.handle("launcher-update:getDiagnostics", () =>
-    requireLauncherUpdateManager().getDiagnostics(),
-  );
-  ipcMain.handle("launcher-update:copyDiagnostics", () =>
-    requireLauncherUpdateManager().copyDiagnostics(),
-  );
-  ipcMain.handle("launcher-update:installAndQuit", async () => {
-    const manager = requireLauncherUpdateManager();
-    try {
-      const path = await manager.verifyDownloadedInstaller();
-      await launchLauncherInstaller(path);
-      app.quit();
-      return { success: true };
-    } catch (error) {
-      const state = manager.recordFailure(error);
-      return { success: false, error: state.error ?? "Unable to open the installer." };
-    }
-  });
+  ipcMain.handle("app-update:getState", () => requireAppUpdater().getState());
+  // Only the notice's "Try again" calls this, so it is always a user's check.
+  ipcMain.handle("app-update:check", () => requireAppUpdater().check({ manual: true }));
+  ipcMain.handle("app-update:download", () => requireAppUpdater().download());
+  ipcMain.handle("app-update:installAndRestart", () => requireAppUpdater().installAndRestart());
 
   ipcMain.handle("projects:list", () => listProjects());
 
@@ -3098,12 +3053,14 @@ function registerIpc(): void {
   ipcMain.handle("agent:createInstance", (_event, input) => {
     const created = createAgentInstance(input);
     broadcastToWindows("agent:instancesChanged", {});
+    usageLimitsService?.onInstancesChanged();
     // Never ship decrypted secrets back to the renderer.
     return redactInstance(created);
   });
   ipcMain.handle("agent:updateInstance", (_event, id: string, input) => {
     const updated = updateAgentInstance(id, input);
     broadcastToWindows("agent:instancesChanged", {});
+    usageLimitsService?.onInstancesChanged();
     return updated ? redactInstance(updated) : null;
   });
   ipcMain.handle("agent:deleteInstance", async (_event, id: string) => {
@@ -3112,6 +3069,22 @@ function registerIpc(): void {
     await agentManager?.removeAgentInstance(id);
     deleteAgentInstance(id);
     broadcastToWindows("agent:instancesChanged", {});
+    usageLimitsService?.onInstancesChanged();
+  });
+  ipcMain.handle("usageLimits:getSnapshot", () => {
+    if (!usageLimitsService) {
+      return { accounts: [], refreshedAt: new Date().toISOString() };
+    }
+    return usageLimitsService.getSnapshot();
+  });
+  ipcMain.handle("usageLimits:refresh", (_event, instanceId?: string) => {
+    return usageLimitsService?.refresh(typeof instanceId === "string" ? instanceId : undefined);
+  });
+  ipcMain.handle("usageLimits:setViewOpen", (_event, open: boolean) => {
+    usageLimitsService?.setViewOpen(Boolean(open));
+  });
+  ipcMain.handle("usageLimits:trackOpened", () => {
+    captureAnalytics("usage_limits_opened", { windowType: "main" });
   });
   ipcMain.handle("agent:launchInstanceLogin", (_event, id: string) => launchInstanceLogin(id));
   ipcMain.handle("agent:closeThreadSession", (_event, threadId: string) =>
@@ -3716,6 +3689,8 @@ app.whenReady().then(async () => {
       });
     },
     onRunningThreadsChanged: (threadIds) => sleeplessController?.setRunningThreadIds(threadIds),
+    onUsageLimitHit: (agentId, info) => usageLimitsService?.markLimited(agentId, info),
+    onTurnSucceeded: (agentId) => usageLimitsService?.markTurnSucceeded(agentId),
     setAgentContext: setActiveAgentContext,
     visibility: windowVisibilityGate,
     attention: { isFocused: () => mainWindowFocused },
@@ -3723,6 +3698,16 @@ app.whenReady().then(async () => {
     browser: browserService,
     connectors: requireConnectors(),
   });
+  usageLimitsService = new UsageLimitsService({
+    isInstanceBusy: (instanceId) => agentManager?.hasInFlightTurnForAgent(instanceId) ?? false,
+    onChange: (snapshot) => broadcastToWindows("usageLimits:changed", snapshot),
+    onError: (error, meta) =>
+      captureAnalyticsException(error, {
+        agent_id: meta.driverId,
+        error_code: meta.reason,
+      }),
+  });
+  usageLimitsService.init();
   // Database maintenance waits for agent turns to finish (see R15).
   applicationStorage.setBusyProbe(() => (agentManager?.getRunningThreadIds().length ?? 0) > 0);
   sleeplessController = new SleeplessController({
@@ -3818,48 +3803,11 @@ app.whenReady().then(async () => {
     monitorService: () => monitorService,
     broadcastTabs: (tabs) => broadcastOpenTabsChanged(mainWindow, tabs),
   });
-  const launcherManifestUrl = resolveLauncherUpdateManifestUrl({
-    platform: process.platform,
-    macManifestUrl:
-      process.env.PIPPER_LAUNCHER_UPDATE_MANIFEST_URL ??
-      import.meta.env.VITE_PIPPER_LAUNCHER_UPDATE_MANIFEST_URL ??
-      PIPPER_LAUNCHER_MAC_MANIFEST_URL,
-    windowsManifestUrl:
-      process.env.PIPPER_LAUNCHER_WINDOWS_UPDATE_MANIFEST_URL ??
-      import.meta.env.VITE_PIPPER_LAUNCHER_WINDOWS_UPDATE_MANIFEST_URL ??
-      PIPPER_LAUNCHER_WINDOWS_MANIFEST_URL,
-  });
-  const launcherUpdatesEnabled =
-    app.isPackaged ||
-    (process.env.PIPPER_ENABLE_LAUNCHER_UPDATES_IN_DEV === "1" && launcherManifestUrl != null);
-  if (!launcherManifestUrl)
-    console.info("[LauncherUpdate] Disabled: manifest URL is not configured.");
-  // One-time migration: previous releases stored launcher-update state
-  // under ~/Library/pipper; the App Group relocation must reuse it instead
-  // of stranding completed downloads.
-  let launcherRoot = join(getPipperLibraryPath(), "launcher-updates");
-  if (process.platform === "darwin" && !process.env.PIPPER_LIBRARY_PATH) {
-    try {
-      const legacyRoot = join(os.homedir(), "Library", "pipper", "launcher-updates");
-      if (
-        legacyRoot !== launcherRoot &&
-        fs.existsSync(legacyRoot) &&
-        !fs.existsSync(join(launcherRoot, "state.json"))
-      ) {
-        fs.mkdirSync(launcherRoot, { recursive: true });
-        fs.cpSync(legacyRoot, launcherRoot, { recursive: true, force: false });
-      }
-    } catch (err) {
-      console.warn("[LauncherUpdate] Legacy migration failed:", err);
-    }
-  }
-  launcherUpdateManager = new LauncherUpdateManager({
+  appUpdater = new AppUpdater({
     currentVersion: app.getVersion(),
-    manifestUrl: launcherManifestUrl,
-    rootPath: launcherRoot,
-    enabled: launcherUpdatesEnabled,
-    broadcastState: (state) => broadcastToWindows("launcher-update:stateChanged", state),
-    broadcastProgress: (progress) => broadcastToWindows("launcher-update:progress", progress),
+    // electron-updater only has a feed for packaged, signed builds.
+    enabled: app.isPackaged,
+    broadcast: (state) => broadcastToWindows("app-update:stateChanged", state),
   });
   registerIpc();
   registerFilePreviewProtocol();
@@ -3992,7 +3940,7 @@ app.on("will-quit", (event) => {
   quitCleanupStarted = true;
 
   authCallbackServer?.close();
-  launcherUpdateManager?.stopPeriodicChecks();
+  appUpdater?.stop();
   if (usageHeartbeatTimer) {
     clearInterval(usageHeartbeatTimer);
     usageHeartbeatTimer = null;
@@ -4007,6 +3955,7 @@ app.on("will-quit", (event) => {
   });
   killAllPtyProcesses("Quit");
   monitorService?.stop();
+  usageLimitsService?.dispose();
 
   // Quit must always complete. runShutdownSteps already resolves by the
   // deadline; this covers a quit that still does not exit after it.

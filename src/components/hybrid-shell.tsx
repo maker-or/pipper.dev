@@ -1,11 +1,13 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import { SidebarSimple } from "@phosphor-icons/react";
+import { Plus, SidebarSimple } from "@phosphor-icons/react";
 import type { Project } from "../../contracts/projects.ts";
 import { AgentView } from "@/components/agent-view";
 import { DiffIngestor } from "@/components/diff-ingestor";
 import { DiffLayer } from "@/components/diff-layer";
 import { GlobalTabBar } from "@/components/global-tab-bar";
 import { PreviewLayer } from "@/components/file-preview/preview-layer";
+import { UsageLayer } from "@/components/usage/usage-layer";
+import { AppUpdateButton } from "@/components/app-update-button";
 import { ProjectThreadsDropdown } from "@/components/project-threads-dropdown";
 import { SessionPanel, useSessionWorkspace } from "@/components/session-panel";
 import { ThreadCompletionDock } from "@/components/thread-completion-dock";
@@ -15,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Sidebar, SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { Toaster } from "@/components/ui/toaster";
 import { toast } from "@/components/ui/toast";
+import { Elevated } from "@/lib/elevated";
 import { errorToast } from "@/lib/error-toast";
 import { useShellProjectId } from "@/lib/shell-project";
 import { newDraftWorktreePath } from "@/lib/draft-worktree";
@@ -229,6 +232,35 @@ export function HybridShell() {
                       onDelete={(project) => void deleteProject(project)}
                     />
                   )}
+                  <div className="mt-1 shrink-0 pt-1">
+                    <button
+                      type="button"
+                      data-pipper-id="sidebar-new-project-button"
+                      aria-label="New project"
+                      title="New project"
+                      onClick={() => {
+                        void window.omni.launch.show("add").catch((err) => {
+                          toast(
+                            errorToast(
+                              err instanceof Error ? err.message : "Could not open new project.",
+                            ),
+                          );
+                        });
+                      }}
+                      className="group/new-project flex w-full flex-col items-center gap-1.5 rounded-xl px-1 py-1.5 text-muted-foreground outline-none transition-colors duration-80 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+                    >
+                      <Elevated
+                        offset={2}
+                        shadowLevel={2}
+                        className="grid size-12 place-items-center rounded-2xl border border-dashed border-border/80 transition-[border-color,transform] duration-100 group-hover/new-project:scale-[1.03] group-hover/new-project:border-border group-active/new-project:scale-[0.97]"
+                      >
+                        <Plus size={18} weight="bold" />
+                      </Elevated>
+                      <span className="w-full truncate text-center text-[11px] font-medium leading-4">
+                        New
+                      </span>
+                    </button>
+                  </div>
                 </div>
               </div>
             </Sidebar>
@@ -249,6 +281,7 @@ export function HybridShell() {
                       <GlobalTabBar />
                     </div>
                     <div className="ml-2 flex shrink-0 items-center gap-1">
+                      <AppUpdateButton />
                       <ProjectThreadsDropdown project={shellProject} />
                       <Button
                         type="button"
@@ -291,6 +324,7 @@ export function HybridShell() {
                     })}
                     <PreviewLayer />
                     <DiffLayer />
+                    <UsageLayer />
                   </div>
                   <ThreadCompletionDock projects={projects} />
                 </section>

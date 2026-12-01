@@ -1,8 +1,10 @@
 ---
 import Layout from "../layouts/Layout.astro";
 
-const macLauncherManifestUrl = "/api/launcher/latest.json";
-const windowsLauncherManifestUrl = "/api/launcher/latest-windows.json";
+import { PIPPER_RELEASE_REPOSITORY } from "../../../contracts/launcher-release-urls.ts";
+
+// Only GitHub downloads of this repository's releases are ever linked.
+const releaseDownloadPrefix = `https://github.com/${PIPPER_RELEASE_REPOSITORY}/releases/download/`;
 ---
 
 <Layout
@@ -331,14 +333,12 @@ const windowsLauncherManifestUrl = "/api/launcher/latest-windows.json";
     }
 </style>
 
-<script define:vars={{ macLauncherManifestUrl, windowsLauncherManifestUrl }}>
+<script define:vars={{ releaseDownloadPrefix }}>
     const versionLabel = document.querySelector("#version-label");
     const startedNote = document.querySelector("#started-note");
     const startedRetry = document.querySelector("#started-retry");
     const macLaunchNote = document.querySelector("#mac-launch-note");
     const windowsLaunchNote = document.querySelector("#windows-launch-note");
-    const semver =
-        /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 
     // Resolved download URLs keyed by platform. The visible DMG/.exe buttons
     // are gone on purpose: the hero Download button already starts the file
@@ -346,31 +346,15 @@ const windowsLauncherManifestUrl = "/api/launcher/latest-windows.json";
     // fallback link plus the setup steps.
     const downloadUrls = { mac: null, windows: null };
 
-    function validManifest(value, extension) {
-        if (!value || typeof value !== "object" || Array.isArray(value))
-            return false;
-        if (
-            JSON.stringify(Object.keys(value).sort()) !==
-            JSON.stringify(["schema_version", "sha256", "url", "version"])
-        )
-            return false;
+    function trustedDownloadUrl(value) {
         try {
-            const url = new URL(value.url);
-            return (
-                value.schema_version === 1 &&
-                semver.test(value.version) &&
-                url.protocol === "https:" &&
-                url.pathname.toLowerCase().endsWith(extension) &&
-                /^[0-9a-fA-F]{64}$/.test(value.sha256)
-            );
+            const url = new URL(value);
+            return url.protocol === "https:" && value.startsWith(releaseDownloadPrefix)
+                ? url.toString()
+                : null;
         } catch {
-            return false;
+            return null;
         }
-    }
-
-    function updateVersionLabel(version) {
-        if (!versionLabel) return;
-        versionLabel.textContent = `· Version ${version}`;
     }
 
     function triggerDownload(url) {
@@ -388,51 +372,40 @@ const windowsLauncherManifestUrl = "/api/launcher/latest-windows.json";
         return /win/i.test(navigator.userAgent) ? "windows" : "mac";
     }
 
-    async function resolveManifest({ key, manifestUrl, extension, launchNote }) {
+    // One request covers both platforms: the latest published release.
+    async function loadDownloads() {
         try {
-            if (!manifestUrl) throw new Error("Manifest URL is not configured");
-            const response = await fetch(manifestUrl, { cache: "no-store" });
+            const response = await fetch("/api/downloads.json", { cache: "no-store" });
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
-            const manifest = await response.json();
-            if (!validManifest(manifest, extension))
-                throw new Error("Invalid manifest");
-            downloadUrls[key] = manifest.url;
-            updateVersionLabel(manifest.version);
-            if (launchNote) launchNote.style.display = "";
-            return manifest.url;
-        } catch {
-            return null;
-        }
+            const downloads = await response.json();
+            if (versionLabel && downloads.version) {
+                versionLabel.textContent = `· Version ${downloads.version}`;
+            }
+            for (const key of ["mac", "windows"]) {
+                const url = trustedDownloadUrl(downloads.platforms?.[key]?.url);
+                if (!url) continue;
+                downloadUrls[key] = url;
+                const note = key === "mac" ? macLaunchNote : windowsLaunchNote;
+                if (note) note.style.display = "";
+            }
+        } catch {}
+        return downloadUrls[platformKey()];
     }
 
-    startedRetry?.addEventListener("click", (event) => {
+    startedRetry?.addEventListener("click", async (event) => {
         event.preventDefault();
-        triggerDownload(downloadUrls[platformKey()]);
+        triggerDownload(downloadUrls[platformKey()] ?? (await loadDownloads()));
     });
 
     try {
         const params = new URLSearchParams(window.location.search);
         const arrivedFromHero = params.get("started") === "1";
         if (startedNote) startedNote.style.display = "";
-        const pending = [
-            resolveManifest({
-                key: "mac",
-                manifestUrl: macLauncherManifestUrl,
-                extension: ".dmg",
-                launchNote: macLaunchNote,
-            }),
-            resolveManifest({
-                key: "windows",
-                manifestUrl: windowsLauncherManifestUrl,
-                extension: ".exe",
-                launchNote: windowsLaunchNote,
-            }),
-        ];
         if (!arrivedFromHero) {
             // Direct visit: the hero didn't start the file, so start it here.
-            void Promise.all(pending).then(() =>
-                triggerDownload(downloadUrls[platformKey()]),
-            );
+            void loadDownloads().then(triggerDownload);
+        } else {
+            void loadDownloads();
         }
     } catch {}
 </script>

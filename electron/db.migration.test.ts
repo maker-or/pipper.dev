@@ -113,3 +113,31 @@ describe("GitHub PR snapshot cache", () => {
     });
   });
 });
+
+describe("Usage limits cache", () => {
+  test("persists and deletes cached account usage snapshots across database reopen", async () => {
+    const { closeDb, deleteUsageLimitsCache, listUsageLimitsCache, saveUsageLimitsCache } =
+      await import("./db.ts");
+
+    saveUsageLimitsCache("codex-acp:work", '{"instanceId":"codex-acp:work"}', 5678);
+    expect(listUsageLimitsCache()).toEqual([
+      {
+        instanceId: "codex-acp:work",
+        snapshotJson: '{"instanceId":"codex-acp:work"}',
+        updatedAt: 5678,
+      },
+    ]);
+
+    closeDb();
+    expect(listUsageLimitsCache()).toEqual([
+      {
+        instanceId: "codex-acp:work",
+        snapshotJson: '{"instanceId":"codex-acp:work"}',
+        updatedAt: 5678,
+      },
+    ]);
+
+    deleteUsageLimitsCache("codex-acp:work");
+    expect(listUsageLimitsCache()).toEqual([]);
+  });
+});

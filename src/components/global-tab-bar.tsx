@@ -9,6 +9,7 @@ import {
   FileIcon,
   FilmStripIcon,
   FolderPlusIcon,
+  GaugeIcon,
   ImageIcon,
   MusicNotesIcon,
   PlusIcon,
@@ -59,10 +60,12 @@ import {
   isCloseTabShortcutEvent,
   isNewTabShortcutEvent,
   isNewTerminalShortcutEvent,
+  isUsageShortcutEvent,
   tabIndexFromShortcutEvent,
   tabValueAfterSwipe,
   tabValueAtShortcutIndex,
 } from "@/lib/tab-shortcuts";
+import { USAGE_TAB_VALUE } from "@/lib/usage-limits";
 
 const TERMINAL_TAB_PREFIX = "terminal:";
 /** The workspace's single file preview tab. */
@@ -139,6 +142,9 @@ export function GlobalTabBar() {
   });
   const closePreview = usePreviewStore((state) => state.close);
   const showDiff = useWorkspaceViewStore((state) => state.showDiff);
+  const usageOpen = useWorkspaceViewStore((state) => state.usageOpen);
+  const showUsage = useWorkspaceViewStore((state) => state.showUsage);
+  const closeUsage = useWorkspaceViewStore((state) => state.closeUsage);
   const closeDiff = useDiffStore((state) => state.close);
   const diffFileCount = useDiffStore((state) => state.order.length);
   const showDiffTab = useDiffTabShown();
@@ -536,6 +542,12 @@ export function GlobalTabBar() {
     if (useWorkspaceViewStore.getState().mode === "diff") showAgentOrDraft();
   };
 
+  const handleCloseUsage = () => {
+    const wasUsage = useWorkspaceViewStore.getState().mode === "usage";
+    closeUsage();
+    if (wasUsage) showAgentOrDraft();
+  };
+
   // The changes tab belongs to its thread. Switching to a thread without open
   // changes (or starting a draft) must not leave the view on an empty tab.
   useEffect(() => {
@@ -545,15 +557,17 @@ export function GlobalTabBar() {
   // Draft is tab-less: use a sentinel that matches no TabItem so nothing highlights.
   const selectedThreadId = optimisticRequestedThreadId ?? snapshotThreadId ?? activeThreadId ?? "";
   const selectedTabValue =
-    mode === "preview" && previewPath
-      ? PREVIEW_TAB_VALUE
-      : mode === "diff" && showDiffTab
-        ? DIFF_TAB_VALUE
-        : mode === "terminal" && activeTerminalId
-          ? `${TERMINAL_TAB_PREFIX}${activeTerminalId}`
-          : draft
-            ? "__draft__"
-            : selectedThreadId;
+    mode === "usage" && usageOpen
+      ? USAGE_TAB_VALUE
+      : mode === "preview" && previewPath
+        ? PREVIEW_TAB_VALUE
+        : mode === "diff" && showDiffTab
+          ? DIFF_TAB_VALUE
+          : mode === "terminal" && activeTerminalId
+            ? `${TERMINAL_TAB_PREFIX}${activeTerminalId}`
+            : draft
+              ? "__draft__"
+              : selectedThreadId;
 
   // Bar order: anchored terminals sit left of their thread; unanchored ones
   // (or anchors not visible here) fall back to the end of the thread row.
@@ -592,8 +606,16 @@ export function GlobalTabBar() {
     }
     if (previewPath) values.push(PREVIEW_TAB_VALUE);
     if (showDiffTab) values.push(DIFF_TAB_VALUE);
+    if (usageOpen) values.push(USAGE_TAB_VALUE);
     return values;
-  }, [visibleOpenThreads, terminalsByAnchor, unanchoredTerminals, previewPath, showDiffTab]);
+  }, [
+    visibleOpenThreads,
+    terminalsByAnchor,
+    unanchoredTerminals,
+    previewPath,
+    showDiffTab,
+    usageOpen,
+  ]);
 
   const tabsListRef = useRef<HTMLDivElement>(null);
   const threadOrder = useMemo(
@@ -681,6 +703,10 @@ export function GlobalTabBar() {
       showDiff();
       return;
     }
+    if (value === USAGE_TAB_VALUE) {
+      showUsage();
+      return;
+    }
     const highlightPaint = new Promise<number>((resolve) => {
       requestAnimationFrame(() => {
         requestAnimationFrame(() => resolve(performance.now() - clickStartedAt));
@@ -759,6 +785,9 @@ export function GlobalTabBar() {
       case "diff":
         handleCloseDiff();
         return;
+      case "usage":
+        handleCloseUsage();
+        return;
       case "terminal":
         if (curTerminalId) handleCloseTerminal(curTerminalId);
         return;
@@ -774,6 +803,14 @@ export function GlobalTabBar() {
 
   const handleCloseActiveTabRef = useRef(handleCloseActiveTab);
   handleCloseActiveTabRef.current = handleCloseActiveTab;
+  const handleOpenUsageRef = useRef(() => {
+    setIsDropdownOpen(false);
+    showUsage();
+  });
+  handleOpenUsageRef.current = () => {
+    setIsDropdownOpen(false);
+    showUsage();
+  };
 
   useEffect(() => {
     const activateTabAtIndex = (index: number) => {
@@ -791,6 +828,11 @@ export function GlobalTabBar() {
       if (isNewTabShortcutEvent(event)) {
         event.preventDefault();
         handleNewThreadRef.current();
+        return;
+      }
+      if (isUsageShortcutEvent(event)) {
+        event.preventDefault();
+        handleOpenUsageRef.current();
         return;
       }
       if (isCloseTabShortcutEvent(event)) {
@@ -814,12 +856,14 @@ export function GlobalTabBar() {
     const unsubscribeCloseActive = window.omni.tabs.onCloseActive?.(() =>
       handleCloseActiveTabRef.current(),
     );
+    const unsubscribeOpenUsage = window.omni.tabs.onOpenUsage?.(() => handleOpenUsageRef.current());
     return () => {
       window.removeEventListener("keydown", onKeyDown, true);
       unsubscribeSelect?.();
       unsubscribeNewTab?.();
       unsubscribeNewTerminal?.();
       unsubscribeCloseActive?.();
+      unsubscribeOpenUsage?.();
     };
   }, [orderedTabValues]);
 
@@ -955,6 +999,23 @@ export function GlobalTabBar() {
               data-pipper-id="diff-tab"
             />
           )}
+          {usageOpen && (
+            <TabItem
+              key={USAGE_TAB_VALUE}
+              index={
+                visibleOpenThreads.length +
+                terminalTabs.length +
+                (previewPath ? 1 : 0) +
+                (showDiffTab ? 1 : 0)
+              }
+              value={USAGE_TAB_VALUE}
+              label="Usage"
+              icon={GaugeIcon}
+              onClose={handleCloseUsage}
+              title="Usage limits"
+              data-pipper-id="usage-tab"
+            />
+          )}
         </TabsList>
 
         <div className="relative shrink-0" style={{ WebkitAppRegion: "no-drag" } as CSSProperties}>
@@ -1013,9 +1074,18 @@ export function GlobalTabBar() {
                       }}
                     />
                   )}
-                  <DropdownSeparator />
                   <MenuItem
                     index={canViewChanges ? 3 : 2}
+                    label="Usage limits"
+                    icon={GaugeIcon}
+                    onSelect={() => {
+                      setIsDropdownOpen(false);
+                      showUsage();
+                    }}
+                  />
+                  <DropdownSeparator />
+                  <MenuItem
+                    index={canViewChanges ? 4 : 3}
                     label="New project"
                     icon={FolderPlusIcon}
                     onSelect={async () => {
